@@ -77,7 +77,7 @@ class CartesianVelocityNorm : public LinearConstraint {
     /// The velocity limit
     value_type m_limit;
     /// The selection matrix
-    Matrix m_S;
+    Matrix m_S; // 是一个权重矩阵，描述了不同方向的速度对约束的贡献程度
 
   private:
     void check();
