@@ -23,6 +23,8 @@
 \fancyfoot[R]{\footnotesize\color{navy}\thepage}
 \renewcommand{\headrulewidth}{0.3pt}
 \newcommand{\src}[3]{\href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/#1\#L#2}{#3\,{\scriptsize\textsf{L#2}}}}
+\newcommand{\forksrc}[3]{\href{https://github.com/wenchenwan/toppra/blob/4262538ca7a6a205320f63a17349727455474a9e/#1\#L#2}{#3\,{\scriptsize\textsf{L#2}}}}
+
 \newcommand{\paperref}{\href{https://arxiv.org/pdf/1707.07239}{论文全文}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \lstset{basicstyle=\footnotesize\ttfamily,columns=fullflexible,keepspaces=true,showstringspaces=false,breaklines=true,frame=single,framerule=0.4pt,rulecolor=\color{gridc},backgroundcolor=\color{light!45},xleftmargin=4pt,xrightmargin=4pt,aboveskip=5pt,belowskip=5pt,keywordstyle=\color{teal}\bfseries,commentstyle=\color{mute}}
@@ -41,7 +43,7 @@
 \draw[arr](a)--(b);\draw[arr](b)--(c);\draw[arr](c)--(d);
 \end{tikzpicture}
 \end{center}
-\textbf{对读版本}\quad 上游 \nolinkurl{hungpham2511/toppra} 的提交 \texttt{8a2a9252}。本文保存在 \nolinkurl{wenchenwan/toppra} 的 \nolinkurl{docs/}。收录本文时，分支中的 Python 包位于 \nolinkurl{toppra/}，而对读版本位于 \nolinkurl{python/toppra/}。正文链接和离线索引均按对读版本定位。上游已说明 Python 维护方向，另有独立的 C++ 库和绑定。\src{README.md}{13}{上游说明}
+\textbf{对读版本}\quad 上游 \nolinkurl{hungpham2511/toppra} 的提交 \texttt{8a2a9252}。本文保存在 \nolinkurl{wenchenwan/toppra} 的 \nolinkurl{docs/}。收录本文时，分支中的 Python 包位于 \nolinkurl{toppra/}，而对读版本位于 \nolinkurl{python/toppra/}。上游源码链接和离线索引按对读版本定位。第 1 和第 7 节另列本仓对应位置及实测差异。上游已说明 Python 维护方向，另有独立的 C++ 库和绑定。\src{README.md}{13}{上游说明}
 如需在本机按行号阅读，可从当前仓库根目录执行以下命令，在相邻目录打开同一份源码。第 8 节的构建命令也在该目录运行。
 \begin{lstlisting}
 git fetch https://github.com/hungpham2511/toppra.git develop
@@ -68,6 +70,20 @@ git worktree add --detach ../toppra-8a2a9252 8a2a9252e42089f1082d8d5d69b9852f32d
 
 \textbf{在调试器里观察}\enspace 用例中有三种不同的采样点。第一种点规定几何路径的形状，如样条路点。第二种是优化网格 \nolinkurl{gridpoints}，有 $N+1$ 个。第三种是输出轨迹时传入的时间数组，如 \nolinkurl{ts_sample}。改变第三组的采样频率只改变查询密度。改变第二组会改变阶段约束和求解结果。改变第一组则可能改变整条几何路径。\src{examples/plot_kinematics.py}{38}{路径构造}\quad\src{examples/plot_kinematics.py}{53}{按时间采样}
 
+\subsection{在本仓复查一次调用时，把断点放在哪里}
+读当前仓库时，可直接从 \nolinkurl{toppra/} 进入 Python 算法。下表列出按一次求解的执行顺序能看到的量。右列链接固定到本仓提交 \texttt{4262538}。与上游对读版相比，表中的五个 Python 阶段函数及其所在文件内容一致。C++ 阶段求解器存在会改变退化算例结果的版本差异，第~\ref{sec:solver-fallback}~节用同一输入对照两版。
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}p{27mm}Y p{33mm}@{}}\toprule
+断点 & 在这个位置记录的量 & 本仓源码\\\midrule
+生成加速度行 & 对比 $p'_i,p''_i$ 与返回的 $a_i,b_i$，右端块含 $2\Delta_i b_{i+1}$。 & \forksrc{toppra/constraint/linear_joint_acceleration.py}{63}{约束系数}\\
+反推一段 & 记录传入的 $K_{i+1}$ 和两次返回的 $(u,x)$。下标 1 给状态端点。 & \forksrc{toppra/algorithm/reachabilitybased/reachability_algorithm.py}{204}{单步反推}\\
+固定起步状态 & 比较输入 \nolinkurl{sd_start} 的平方与 $K_0$，随后查看第一个 $x_i$。 & \forksrc{toppra/algorithm/reachabilitybased/reachability_algorithm.py}{290}{起速检查}\\
+前推一段 & 两个相等的当前状态界固定 $x_i$，返回向量的第一个数给控制。 & \forksrc{toppra/algorithm/reachabilitybased/time_optimal_algorithm.py}{89}{前推调用}\\
+输出时间轨迹 & 比较由相邻节点反算的 $\bar u_i$ 与阶段输出，再检查 $t_{i+1}-t_i$。 & \forksrc{toppra/parametrizer.py}{52}{构造时间戳}\\\bottomrule
+\end{tabularx}
+\end{center}
+要复查矩阵，先读第~\ref{sec:dyn-case}~节的两关节力矩算例。要单步调试 LP，先读第~\ref{sec:ra-eliminate}~节的可行多边形，再读第~\ref{sec:solver-trace}~节的逐行记录。遇到网格点满足而时间采样超限，可直接对照第~\ref{sec:peak-proof}~节的段内极值和第~\ref{sec:spline-system}~节的样条方程。
+
 \section{固定路径如何变成一维最优控制问题}
 \subsection{几何路径与时间律}
 设 $p:[s_0,s_N]\to\mathbb{R}^n$ 是已给定的分段光滑关节路径，执行轨迹为 $q(t)=p(s(t))$。假设沿指定方向运动，$\dot s\ge0$。参数 $s$ 可以是归一化进度，也可以采用弧长等有单位的量。只有选用弧长时，$\dot s$ 才直接等于相应空间的线速度。输入的起止\emph{路径速度}通过切向量决定起止\emph{关节速度}。
@@ -86,6 +102,41 @@ git worktree add --detach ../toppra-8a2a9252 8a2a9252e42089f1082d8d5d69b9852f32d
 \end{equation}
 这次换元同时实现两件事。状态方程成为一阶线性方程，关节加速度成为 $\ddot q=p'u+p''x$，对两个未知量均线性。零速端点可由相邻运动段的极限处理，也可直接使用 $v_{\rm end}^2-v_{\rm start}^2=2u\Delta s$。若从静止以正加速度起步，$x(s)$ 正比于离起点的距离，式 \eqref{eq:xt} 在起点的反常积分仍有限。
 
+\subsection{从 Hermite 路点手算出约束对象读取的两列}
+\label{sec:hermite-details}
+在 C++ 双关节测试中，先给出 $p_k,p_{k+1}$ 及其路径切向 $d_k,d_{k+1}$，再交给构造器。设一个几何段长 $h=\sigma_{k+1}-\sigma_k$，局部坐标 $\eta=s-\sigma_k$，每个关节都使用三次多项式
+\[
+ p(\sigma_k+\eta)=A\eta^3+B\eta^2+C\eta+D .
+\]
+这里 $h$ 由输入路点决定，而优化阶段的 $\Delta_i$ 由另一套网格决定。两端需要同时满足位置和切向。由左端两条条件立即得到 $D=p_k,\ C=d_k$。写 $\delta p=p_{k+1}-p_k$，在右端代入另两条条件得到
+\[
+ Ah^3+Bh^2=\delta p-d_kh,\qquad
+ 3Ah^2+2Bh=d_{k+1}-d_k.
+\]
+用第二式乘 $h$ 再减去第一式的两倍，可消去 $B$，进而得到
+\[
+ A=\frac{(d_k+d_{k+1})h-2\delta p}{h^3},\qquad
+ B=\frac{3\delta p-(2d_k+d_{k+1})h}{h^2}.
+\]
+这解释了 \nolinkurl{initAsHermite} 为什么填一个 $4\times n$ 的矩阵。每列对应一个关节，行从上到下依次为 $A,B,C,D$。构造器再为每段预存一阶、二阶导数系数，查询时先定位段，选取相应系数，再以局部 $\eta$ 求值。\src{cpp/src/toppra/geometric_path/piecewise_poly_path.cpp}{367}{四个系数的写入}\quad\src{cpp/src/toppra/geometric_path/piecewise_poly_path.cpp}{273}{导数系数缓存}\quad\src{cpp/src/toppra/geometric_path/piecewise_poly_path.cpp}{217}{按段求值}
+
+\paragraph{用测试的第一个几何段复算。}
+测试给出 $h=1$，两端位置 $(0,0),(1,2)$，切向 $(0,0),(1,1)$。由上式得到
+\[
+ p(s)=(-s^3+2s^2,\,-3s^3+5s^2),\qquad 0\le s\le1 .
+\]
+在 $s=1/2$ 处，逐次求导给出
+\[
+ p=(3/8,\,7/8),\qquad p'=(5/4,\,11/4),\qquad p''=(1,\,1).
+\]
+这三个数组在后续阶段的用途各异。速度界 $(1,1/2)$ 与切向相除，得到 $\dot s\le\min(4/5,2/11)=2/11$，即 $x\le4/121$。加速度对象则用后两行构成 $\ddot q_1=5u/4+x,\ \ddot q_2=11u/4+x$。任选一个局部状态 $x=0.02,u=0.08$，回代得 $(\ddot q_1,\ddot q_2)=(0.12,0.24)$，两者分别落在测试给出的 $[-0.05,0.2]$ 和 $[-0.1,0.3]$ 内。这个检查针对该点。从它能否到达终点还取决于后续段。\src{cpp/tests/test_toppra_approach.cpp}{32}{路点及切向}\quad\src{cpp/tests/test_toppra_approach.cpp}{59}{非对称关节界}
+
+\paragraph{一个连接点有两侧曲率。}
+在 $s=1$ 处，前后两段的切向都为 $(1,1)$。从第一段求得 $p''(1^-)=(-2,-8)$，用第二段的四个端点条件则得到 $p''(1^+)=(2,-16)$。此类 Hermite 路径保证一阶连续。C++ 用 \nolinkurl{upper_bound} 定位内部节点，恰好查询 $s=1$ 时取右段。若在该处以 $x=0.01,u=0$ 穿过，第二轴加速度会从 $-0.08$ 变为 $-0.16$，右侧已越过下界 $-0.1$。检查分段曲线的限幅时，应将运动段与几何段的交点列为候选点，用两侧的 $p''$ 和各自的控制求值。单次调用 \nolinkurl{path(s, 2)} 只返回一侧。\src{cpp/src/toppra/geometric_path/piecewise_poly_path.cpp}{242}{内部节点的段选择}
+
+\paragraph{路径参数换单位后，哪些量会变。}
+把同一几何曲线改用 $r=\lambda s$ 表示，$\lambda>0$，并对应缩放所有网格位置。有 $p_r'=p_s'/\lambda,\ p_r''=p_s''/\lambda^2,\ x_r=\lambda^2 x_s,\ u_r=\lambda u_s$。因此 $p_r'u_r+p_r''x_r=p_s'u_s+p_s''x_s$，物理加速度及段时长保持一致。这个恒等式可用来排查两份实现间的单位差异。例如归一化后直接复制原参数下的非零端速或固定的 $x$ 工作界，就会改变求解的问题。
+
 \subsection{一个控制量对应一段，一个状态对应一个节点}
 取 $s_0<s_1<\cdots<s_N$，$\Delta_i=s_{i+1}-s_i$。在段 $i$ 内用一个常值 $u_i$，对 $x'=2u_i$ 积分后有
 \begin{equation}
@@ -99,6 +150,14 @@ git worktree add --detach ../toppra-8a2a9252 8a2a9252e42089f1082d8d5d69b9852f32d
  \label{eq:dt}
 \end{equation}
 它既覆盖 $u_i=0$ 的匀速段，也覆盖单端速度为零的加减速段。对固定正段长，增大任一端的平方速度会缩短该段时间。后向可控集决定在哪些点仍可以安全地增大速度。这解释了目标中出现总时间，而源码传给每个小 LP 的却只是线性目标的原因。
+
+段时长也可以从目标积分直接得到。在 $u_i\ne0$ 且端速之和为正时，令 $y=x_i+2u_i(s-s_i)$，有
+\[
+ \int_{s_i}^{s_{i+1}}\frac{ds}{\sqrt{x_i+2u_i(s-s_i)}}
+  =\frac{\sqrt{x_{i+1}}-\sqrt{x_i}}{u_i}
+  =\frac{2\Delta_i}{\sqrt{x_i}+\sqrt{x_{i+1}}}.
+\]
+最后一步利用 $x_{i+1}-x_i=2u_i\Delta_i$ 作有理化，消除了对 $u_i$ 的除法。因而实际计时时可以用同一行代码覆盖匀速段和加减速段。若 $\Delta_i>0$ 且两端均为零，仿射的 $x(s)$ 在整段均为零，此时正长度段的通过时间为无穷。后文会看到，单独求解线性约束时仍可能得到这样的端点组合。
 
 \textbf{网格怎样选。}\enspace Python 手工网格必须含路径两端且严格递增。自动网格先将长于 $0.05$ 个路径参数单位的段二分，再检查较短段的中点指标
 $e_i=\tfrac12\Delta_i^2\max_j|p''_j((s_i+s_{i+1})/2)|$。超阈值时二分，最后整批加中点直到达到最少点数。直接调用辅助函数时阈值默认 $10^{-4}$，算法构造器传入的默认值为 $10^{-3}$。后者要求至少 100 个点。这个指标只取几何二阶导数，不包含力矩或限速函数的变化率。力矩界在窄区间内突变时，可显式布置网格并单独复核过渡区。\src{python/toppra/interpolator.py}{49}{中点细分}\quad\src{python/toppra/algorithm/algorithm.py}{92}{算法入口默认值}
@@ -219,6 +278,59 @@ Python 外层只返回 \texttt{xbound}，其余六项为 \texttt{None}。Cython 
 通用 \texttt{SecondOrderConstraint} 还允许 \(F,g\) 随位形改变，并在提取 \(a,b\) 后向 \(c\) 加入由路径和 \(s_i\) 决定的自定义项。读完实现，可以对照仓库测试中的解析表达式。它显式计算 \(A(q)p'\)、\(A(q)p''+p'^{\mathsf T}B(q)p'\) 和 \(C(q)\)，逐节点核对回调提取的系数。\src{python/toppra/constraint/linear_second_order.py}{142}{通用二阶约束}
 \src{tests/tests/constraint/test_second_order.py}{50}{解析系数断言}
 
+\subsection{从两关节的动能写到求解器的四行矩阵}\label{sec:dyn-case}
+
+取竖直平面内的两根无质量连杆，长度各为 $1\,\mathrm m$，各杆末端有 $1\,\mathrm{kg}$ 的点质量。重力加速度取 $10\,\mathrm{m/s^2}$。$q_1$ 从水平轴起算，$q_2$ 是第二杆相对第一杆的转角。设 $e(\theta)=(\cos\theta,\sin\theta)^\mathsf T$，则两个质点的位置分别为 $r_1=e(q_1)$、$r_2=e(q_1)+e(q_1+q_2)$。这组参数只用于以下手算，不需要机器人模型文件。
+
+\paragraph{惯性耦合怎样进入系数。}
+任一质点对动能的贡献是 $\tfrac12\|\dot r_j\|^2$。把 $\dot r_1,\dot r_2$ 写成关节速度 $v=(v_1,v_2)^\mathsf T$ 的函数，再合并二次项，得到 $E_{\rm k}=\tfrac12 v^\mathsf T M v$。令 $k=\cos q_2$，有
+\[
+ M(q)=\begin{bmatrix}3+2k&1+k\\1+k&1\end{bmatrix},
+ \qquad V(q)=10\bigl(2\sin q_1+\sin(q_1+q_2)\bigr).
+\]
+交叉项中的 $\cos q_2$ 来自 $e'(q_1)^\mathsf T e'(q_1+q_2)$。两个轴同时转动时，第一轴的驱动力矩会受第二轴加速度影响。把动能、势能代入拉格朗日方程 $D=\tfrac{d}{dt}\partial_v E_{\rm k}-\partial_q E_{\rm k}+\partial_q V$，有
+\begin{align*}
+ D(q,v,\ddot q)&=M(q)\ddot q+C(q,v)v+G(q),\\
+ C(q,v)v
+ &=\sin q_2
+ \begin{bmatrix}-v_2&-(v_1+v_2)\\v_1&0\end{bmatrix}
+ \binom{v_1}{v_2}
+ =\sin q_2\binom{-2v_1v_2-v_2^2}{v_1^2},\\
+ G(q)&=10\binom{2\cos q_1+\cos(q_1+q_2)}{\cos(q_1+q_2)} .
+\end{align*}
+例如，$\partial M_{12}/\partial q_2=-\sin q_2$ 在第一轴拉格朗日方程中给出 $-\sin q_2\,v_2^2$。因此 $\dot s$ 乘到全部关节速度上时，这部分力矩随 $\dot s^2$ 缩放，可以和路径弯曲引起的 $M p''\dot s^2$ 合并成同一列。
+
+选路径 $p(s)=(s,\,\pi/2-2s+s^2/2)^\mathsf T$，先看 $s_0=0$。这时
+\[
+ q=(0,\pi/2)^\mathsf T,\quad p'=(1,-2)^\mathsf T,\quad
+ p''=(0,1)^\mathsf T,\quad M=\begin{bmatrix}3&1\\1&1\end{bmatrix}.
+\]
+在源码中，\nolinkurl{p,ps,pss} 来自同一网格，在三次求值之间共用。把上述 $q$ 固定，在回调入口观察下表。\src{python/toppra/constraint/joint_torque.py}{84}{取位形与路径导数}\quad\src{python/toppra/constraint/joint_torque.py}{98}{三次逆动力学回调}
+\begin{center}\small
+\begin{tabular}{@{}llll@{}}\toprule
+回调的速度、加速度 & 回调结果 & 提取的系数 & 数值来源\\ \midrule
+$0,\ 0$       & $(20,0)$ & $c^{(0)}=(20,0)$ & 两轴的重力矩\\
+$0,\ p'$     & $(21,-1)$ & $a=(1,-1)$ & $M p'$\\
+$p',\ p''$ & $(21,2)$ & $b=(1,2)$ & $M p''=(1,1)$，$C(q,p')p'=(0,1)$\\\bottomrule
+\end{tabular}
+\end{center}
+后两次各自扣去第一次的 $c^{(0)}$。再取正的库仑摩擦幅值 $(0.5,0.25)$，沿路径两轴切向符号为 $(+1,-1)$，得到 $c=(20.5,-0.25)$。这里的回调只含 $M,C,G$。若在回调中自行加入 $f\operatorname{sign}(\dot q)$，且 $\operatorname{sign}(0)=0$，第三次回调会把 $f\operatorname{sign}(p')$ 计入 $b$。再传相同的 \nolinkurl{fs_coef} 会向 $c$ 加入同一项，于是重构时出现 $(1+x)f\operatorname{sign}(p')$，可直接看出误差随速度变化。\src{python/toppra/constraint/joint_torque.py}{105}{加上干摩擦}
+
+\paragraph{由两个电机的驱动能力求一个标量控制。}
+令两关节允许力矩分别为 $[18,22]$、$[-2,2]$，单位均为 $\mathrm{N\,m}$。取变量顺序 $z=(u,x)^\mathsf T$，逐轴的物理式和装配后的数组为
+\begin{equation*}
+ \binom{\tau_1}{\tau_2}=\binom{u+x+20.5}{-u+2x-0.25},
+ \qquad
+ \underbrace{\begin{bmatrix}1&1\\-1&2\\-1&-1\\1&-2\end{bmatrix}}_{[Fa\;\;Fb]}z
+ \ \le\
+ \underbrace{\begin{bmatrix}1.5\\2.25\\2.5\\1.75\end{bmatrix}}_{g-Fc}.
+\end{equation*}
+前两行来自正向力矩上限，后两行来自负向表达 $-\tau\le-\tau_{\min}$。给定 $x=0.5$，第一轴给出 $-3\le u\le1$，第二轴给出 $-1.25\le u\le2.75$。取交集得到 $[-1.25,1]$。上端点由第一轴上限给出，此时两轴实际力矩为 $(22,-0.25)$。下端点由第二轴上限给出，此时力矩为 $(19.75,2)$。两条\emph{力矩上限}分别限制加速与制动，这是因为两轴的 $u$ 系数符号相反。
+
+暂让 $x$ 也参与优化。第一轴要求 $u\le1.5-x$，第二轴要求 $u\ge2x-2.25$。两直线在 $(u,x)=(0.25,1.25)$ 处相交，其余两行在该点也成立。因而该节点满足力矩的最大 $x$ 是 $1.25$。给定更大的速度时，放松某一轴对 $u$ 的要求会让另一轴超限。这个局部速度界来自力矩行的相交，全程可控上界还要折入后续节点的要求。
+
+可独立验算一次。取 $x=0.5,u=1$，原坐标下 $\dot q=(1,-2)^\mathsf T/\sqrt 2$，$\ddot q=(1,-1.5)^\mathsf T$。此时 $M\ddot q=(1.5,-0.5)^\mathsf T$，$C(q,\dot q)\dot q=(0,0.5)^\mathsf T$。加上重力与摩擦得到 $(22,-0.25)^\mathsf T$，与第一轴活动行给出的结果一致。
+
 \subsection{两种离散方式与右端加速度系数}
 
 配点法（\texttt{Collocation}）在区间左端 \(s_i\) 对阶段变量 \((u_i,x_i)\) 施加约束。\texttt{Interpolation} 又在右端用同一段的 \(u_i\) 评估一次二阶约束。因为右端状态满足 \(x_{i+1}=x_i+2\Delta_i u_i\)，该段到达右端时的物理量是
@@ -244,8 +356,72 @@ Python 外层只返回 \texttt{xbound}，其余六项为 \texttt{None}。Cython 
 令 \(p(s)=(s,s^2)\)，只看 \([0,1/2]\) 这一段，取 \(x_0=0,u_0=1\)，则 \(x_1=1\)。第二轴有 \(p'_2=2s,\ p''_2=2\)，其左端加速度为 \(0\)，右端加速度为 \(1\times1+2\times1=3\)。若第二轴上界是 \(2\)，左端配点会接受这组数，双端装配会用 \(3u_0+2x_0\le2\) 将其排除。这里右端的 \(3=1+2(1/2)\times2\)，正是源码中修正后的 \(u_0\) 系数。
 
 \paragraph{端点与段内检查。}
-双端装配作用于矩阵不等式。独立关节速度约束给出的 \texttt{xbound} 保持逐节点格式。Python 反推直接以给定末速平方初始化 \(K_N\)，再从 \(N-1\) 开始求解。若末速非零，需单独确认它落入末节点的物理速度界。此外，若系数在段内有极值，端点均满足也可能在中间超限。例如在 \([0,1]\) 取 \(p(s)=s-\sin(2\pi s)/(4\pi)\)、恒定 \(\dot s=1\)，两端关节速度均为 \(0.5\)，中点却达到 \(1.5\)。核对连续轨迹时可直接在每段细分后计算物理速度、加速度和力矩。\src{python/toppra/constraint/linear_constraint.py}{192}{盒约束原样返回}
+双端装配作用于矩阵不等式。独立关节速度约束给出的 \texttt{xbound} 保持逐节点格式。Python 反推直接以给定末速平方初始化 \(K_N\)，再从 \(N-1\) 开始求解。若末速非零，需单独确认它落入末节点的物理速度界。此外，若系数在段内有极值，端点均满足也可能在中间超限。例如在 \([0,1]\) 取 \(p(s)=s-\sin(2\pi s)/(4\pi)\)、恒定 \(\dot s=1\)，两端关节速度均为 \(0.5\)，中点却达到 \(1.5\)。核对连续轨迹时可直接在每段细分后计算物理速度、加速度和力矩。对于自定义约束，转换函数末行以 \nolinkurl{xbound, ubound} 收尾，顺序与标准接口的 \nolinkurl{ubound, xbound} 相反。内置加速度与力矩约束传入的两个盒界均为 \texttt{None}，独立速度约束直接生成 \texttt{xbound}。若自定义二阶约束还带非空盒界，需核对转换后的两个槽位。\src{python/toppra/constraint/linear_constraint.py}{192}{转换器的返回顺序}
 \src{python/toppra/algorithm/reachabilitybased/reachability_algorithm.py}{183}{末速边界初始化}
+
+\subsection{同一段力矩约束，为什么双端检查会要求提前制动}
+
+延续两关节算例，在 $s_0=0$ 指定 $x_0=0.5$，向前走到 $s_1=0.1$。双端约束将 $u_0$ 保持到该段右端，因此 $x_1=0.5+0.2u_0$。用右端位形重新调用逆动力学，得到下表。最右列是将 $x_1$ 代回后，实际交给求解器的 $u_0$ 系数。
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}\toprule
+右端关节 & $a_1$ & $b_1$ & $c_1$ & $a_1+0.2b_1$ \\\midrule
+第一轴 & 1.119377 & 1.380166 & 21.348655 & 1.395410\\
+第二轴 & $-0.706233$ & 1.981048 & 0.698572 & $-0.310024$\\\bottomrule
+\end{tabular}
+\end{center}
+第一轴的右端上限要求 $1.395410u_0+1.380166(0.5)+21.348655\le22$。第二轴的右端上限要求 $-0.310024u_0+1.981048(0.5)+0.698572\le2$。合并左端四行、右端四行，最后得到
+\[
+  -1.00284026 \ \le u_0\le\ -0.02776087 .
+\]
+若只取左端配点所允许的最大值 $u_0=1$，右端第一轴要输出 $23.43415\,\mathrm{N\,m}$。双端检查把最大加速度压到负值，取上界时右端 $x_1=0.49444783$，原逆动力学给出右端力矩 $(22,1.69770205)$。这个阶段即使还没有施加终端刹停要求，本地力矩约束已经要求减速。下面的代码按上式实现 $D$ 与 $p$，通过约束对象实际返回的系数复核区间。$A$ 的每行是一个力矩上界或下界，\nolinkurl{rhs} 已扣除固定 $x_0$ 的贡献。\src{python/toppra/constraint/linear_constraint.py}{169}{共享力矩边界时叠放两端系数}
+
+\begin{lstlisting}[language=Python]
+import numpy as np
+import toppra as ta
+from toppra import constraint as c
+
+def dyn(q, qd, qdd):
+    q1, q2 = q
+    v1, v2 = qd
+    k = np.cos(q2)
+    M = np.array([[3 + 2*k, 1 + k], [1 + k, 1]])
+    h = np.sin(q2) * np.array([-2*v1*v2 - v2*v2, v1*v1])
+    G = 10 * np.array([2*np.cos(q1) + np.cos(q1+q2), np.cos(q1+q2)])
+    return M @ qdd + h + G
+
+path = ta.PolynomialPath([[0., 1., 0.], [np.pi/2, -2., .5]])
+grid = np.array([0., .1])
+for mode in (c.DiscretizationType.Collocation,
+             c.DiscretizationType.Interpolation):
+    cons = c.JointTorqueConstraint(dyn, [[18., 22.], [-2., 2.]],
+                                   [.5, .25], mode)
+    a, b, bias, F, g, _, _ = cons.compute_constraint_params(path, grid)
+    A = F @ a[0]
+    rhs = g - F @ (b[0] * .5 + bias[0])
+    assert np.all(rhs[A == 0] >= 0)
+    print((rhs[A < 0] / A[A < 0]).max(),
+          (rhs[A > 0] / A[A > 0]).min())
+\end{lstlisting}
+
+\paragraph{端点采样的误差由什么量控制。}
+取约束的一条标量行，把 $F(s)$ 与物理系数的乘积、右侧限值都并入三个标量函数 $\alpha,\beta,\gamma$。在一段内固定 $u=u_i$，真实约束残差为
+\[
+ r(s)=\alpha(s)u+\beta(s)x(s)+\gamma(s),\quad r(s)\le0,\qquad
+ x(s)=x_i+2(s-s_i)u .
+\]
+若 $r$ 在该段可微且 $|r'|\le L$，仅检查 $r(s_i)\le0$ 时，均值定理给出 $r(s)\le L\Delta_i$。若该行二次可微且 $|r''|\le B$，设 $\ell(s)$ 为通过两端残差的直线。两端 $r\le0$ 即有全段 $\ell\le0$。线性插值余项在某个段内位置 $\xi$ 取到
+\[
+ r(s)-\ell(s)=\frac{r''(\xi)}2(s-s_i)(s-s_{i+1}),
+ \qquad \max_{s\in[s_i,s_{i+1}]}r(s)\le \frac{B\Delta_i^2}{8}.
+\]
+常数 $1/8$ 来自中点处 $|(s-s_i)(s-s_{i+1})|=\Delta_i^2/4$。这里的一阶和二阶描述的是\emph{单行正残差的上界}。若要在网格加密时沿用相同常数，所比较剖面上的 $u,x$ 和相应系数导数还需一致有界。通过两次求导可显式看到这些依赖，
+\[
+ r'=(\alpha'+2\beta)u+\beta' x+\gamma',\qquad
+ r''=(\alpha''+4\beta')u+\beta'' x+\gamma'' .
+\]
+因此，路径光滑而重力或外部限值变化快时，单靠几何细分仍可能漏掉力矩峰值。干摩擦符号翻转、载荷分段切换或路径导数在连接处跳变时，应在光滑子段分别估计残差，并在分界点检查两侧的物理值。源码的双端装配没有计算上述导数或主动扣除误差余量。
+
+一个精确例子能看出这个界有多紧。在 $[0,1]$ 取一轴路径 $p(s)=s^2/2+s^3/6-s^4/12$，取恒速 $x=1,u=0$ 与关节加速度上限 $1$。真实加速度 $\ddot q=p''=1+s-s^2$，两端恰好等于 $1$，段中点却为 $1.25$。此时 $r=s-s^2$、$B=2$ 和 $\Delta_i=1$，最大超限 $0.25=B\Delta_i^2/8$。若已知可靠的 $B$，给两端各保留 $B\Delta_i^2/8$ 的残差余量就是该行全段可行的一个充分条件。
 
 \subsection{笛卡尔速度与不确定性约束}
 
@@ -307,6 +483,94 @@ $B_kx_i+C_k$，一维求解器扫描各行，根据 $A_k$ 的符号收紧 $u$ �
 
 后向阶段中 $x$ 也是未知量。Cython 实现会把上一次求解的活动行提前检查，若一条新行将当前最优点排除，就在其边界上求一维 LP。第~\ref{sec:cpp}~节用 C++ 的三列矩阵和一个二维例子推导这一几何步骤。\src{python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx}{251}{活动行排序}\quad\src{python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx}{270}{半平面与降维}
 
+\paragraph{把两趟循环写在一起。}
+下面用 \texttt{stage} 表示已装入物理约束的单阶段线性求解器。其两个返回分量按 $(u,x)$ 排列，目标统一求最小值。这段伪代码保留了控制流和数组下标。紧随其后的投影算例可直接核对每一次读写。真实实现额外对后向目标加入 $10^{-9}u$ 量级扰动，并在前向写回时处理浮点容差。
+\begin{lstlisting}
+K[N] = [sd_end**2, sd_end**2]
+for i = N-1, ..., 0:
+    lo = stage(i, objective=+x, successor=K[i+1])
+    hi = stage(i, objective=-x, successor=K[i+1])
+    if either LP failed: return failure
+    K[i] = [lo.x, hi.x]
+x[0] = sd_start**2
+if x[0] outside K[0]: return failure
+for i = 0, ..., N-1:
+    z = stage(i, objective=-(x+2*delta[i]*u),
+              fixed_x=x[i], successor=K[i+1])
+    u[i] = z.u
+    x[i+1] = x[i] + 2*delta[i]*u[i]
+\end{lstlisting}
+反推的两次调用允许当前 $x$ 变化，并共同描述\emph{所有}可行起始状态。前推的调用固定一个 $x_i$，只为当前选中的剖面保存一个控制。因此把 \nolinkurl{K[:,1]} 开平方，通常得不到从指定起速出发的可执行速度数组。第 3 节的 $K_0$ 上界为 1，而要求的 $x_0$ 恰为零。
+
+\subsection{把后向投影手算出来，再把一个状态代回前向求解器}
+\label{sec:ra-eliminate}
+如何知道两次 LP 给出的端点之间真的处处能走？取物理约束和后继区间写成的任一行
+\[
+ A_j u+B_jx+C_j\leq0.
+\]
+在给定 $x$ 的竖直切片上，$A_j>0$ 的行给出 $u$ 的上界，$A_j<0$ 的行给出下界，$A_j=0$ 的行则直接限制 $x$。把所有下界取最大得到 $l(x)$，把所有上界取最小得到 $h(x)$。控制盒及后继区间产生的上下界也参与这两次取值。于是有
+\[
+ x\in K_i\quad\Longleftrightarrow\quad
+ x\text{ 满足全部仅含 }x\text{ 的行及状态盒，且 }l(x)\leq h(x).
+\]
+右边的最后一项等价于每一条下界都不大于每一条上界。两条仿射函数比较一次，就得到一条只含 $x$ 的线性不等式，它们的交集便是投影。这是从手算角度做一次 Fourier--Motzkin 消元。若显式列举 $m_l$ 条下界和 $m_h$ 条上界，会产生至多 $m_lm_h$ 个配对。代码保留原来的二维行，分别寻找最左和最右的可行点。前向时已知切片的位置，又可直接取 $u=h(x)$。\src{python/toppra/algorithm/reachabilitybased/reachability_algorithm.py}{229}{在同一约束集上求两端点}\quad\src{python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx}{631}{固定状态后的区间扫描}
+
+\paragraph{从一条真实几何路径得到四条物理约束。}
+取 $p(s)=(s,\ s+s^2/4)$，只看 $s\in[0,1/2]$ 这一段。两轴加速度绝对值均限制为 $1$，第一、二轴速度绝对值上限分别为 $2,10$。使用左端配点，$p'(0)=(1,1)$、$p''(0)=(0,1/2)$，所以 $\ddot q_1=u,\ \ddot q_2=u+x/2$。取后继集合 $K_{i+1}=[3/2,2]$。此段只有一个阶段，把它解释为允许的终端平方速度区间即可独立运行。全部条件为
+\[
+ 0\leq x\leq4,\quad |u|\leq1,\quad |u+x/2|\leq1,\quad
+ 3/2\leq x+u\leq2 .
+\]
+在 $x\geq0$ 上，第二轴的下界 $-1-x/2$ 已被第一轴的 $-1$ 覆盖。将它化简后有
+\[
+ l(x)=\max(-1,\,3/2-x),\qquad
+ h(x)=\min(1-x/2,\,2-x).
+\]
+例如 $3/2-x\leq1-x/2$ 给出 $x\geq1$，而 $-1\leq2-x$ 给出 $x\leq3$。剩下两个配对分别给出 $x\leq4$ 和恒真的 $3/2\leq2$，故 $K_i=[1,3]$。若只满足本段物理约束，局部集合是 $X_i=[0,4]$。反推同时切掉了太慢和太快的状态。前者来不及达到后继速度下界，后者来不及降到后继速度上界。
+
+\begin{center}
+\begin{tikzpicture}[x=2.2cm,y=1.5cm,>=Stealth,font=\small]
+ \draw[->] (.48,0)--(3.58,0) node[right] {$x$};
+ \draw[->] (.55,-1.24)--(.55,.91) node[above] {$u$};
+ \fill[teal!16] (1,.5)--(2,0)--(3,-1)--(2.5,-1)--cycle;
+ \draw[teal,very thick] (1,.5)--(2,0)--(3,-1);
+ \draw[gold,thick] (1,.5)--(2.5,-1)--(3,-1);
+ \draw[dashed,mute] (1.5,0)--(1.5,.25);
+ \draw[dashed,mute] (2.5,-1)--(2.5,-.5);
+ \foreach \x/\y in {1/.5,2/0,3/-1,2.5/-1} \fill[navy] (\x,\y) circle (1.2pt);
+ \node[above right] at (1,.5) {$(1,1/2)$};
+ \node[below right] at (3,-1) {$(3,-1)$};
+ \node[teal,above] at (2.75,.16) {可行上边界 $h(x)$};
+ \node[gold,below] at (1.42,-.53) {可行下边界 $l(x)$};
+ \node[below] at (1,0) {$1$};
+ \node[above right] at (2,0) {$2$};
+ \node[above] at (3,0) {$3$};
+\end{tikzpicture}
+\end{center}
+阴影是 $P_i$ 在 $(x,u)$ 坐标中的图。调试器返回向量的下标顺序为 $(u,x)$，所以后向最小端点读为 $(1/2,1)$，最大端点读为 $(-1,3)$。若下一次前向迭代固定 $x=3/2$，则 $U=[0,1/4]$，上边界由第二轴加速度决定，$x_{i+1}^\star=7/4$。若固定 $x=5/2$，则 $U=[-1,-1/2]$，上边界来自后继速度上限，$x_{i+1}^\star=2$。同一份矩阵，只改变传入的当前状态，控制就从加速切换成减速。本阶段最大后继函数因此是
+\[
+ T_i(x)=x+h(x)=
+ \begin{cases}
+ 1+x/2,&1\leq x\leq2,\\
+ 2,&2\leq x\leq3 .
+ \end{cases}
+\]
+在求解器中复算可得到 \nolinkurl{K} 的两行依次为 $[1,3]$、$[1.5,2]$。终端参数传入的是路径速度，故示例在这里取平方根。
+\begin{lstlisting}[language=Python]
+import numpy as np
+import toppra as ta
+from toppra import algorithm as algo, constraint as c
+
+path = ta.PolynomialPath([[0., 1., 0.], [0., 1., .25]], s_end=.5)
+colloc = c.DiscretizationType.Collocation
+limits = [c.JointVelocityConstraint([2., 10.]),
+          c.JointAccelerationConstraint([1., 1.], colloc)]
+ra = algo.TOPPRA(limits, path, gridpoints=np.array([0., .5]),
+                 solver_wrapper="seidel")
+K = ra.compute_controllable_sets(np.sqrt(1.5), np.sqrt(2.))
+np.testing.assert_allclose(K, [[1., 3.], [1.5, 2.]])
+\end{lstlisting}
+
 \subsection{贪心的最优性条件与计算量}
 给定能完成全程的状态 $x$，把其最大可控后继记为 $T_i(x)$。若所有 $T_i$ 在相应区间上均单调不减，那么从同一 $x_0$ 出发，前向贪心的每个 $x_i$ 均大于等于任一其他可行剖面的相应节点值。这可逐段归纳，因为另一条剖面的后继不超过在其当前状态所能达到的最大后继。段时长 $2\Delta_i/(\sqrt{x_i}+\sqrt{x_{i+1}})$ 随任一端速度增加而减小，逐节点占优便能给出有限通行时间下的最短时长。
 
@@ -317,6 +581,73 @@ $B_kx_i+C_k$，一维求解器扫描各行，根据 $A_k$ 的符号收紧 $u$ �
 步长粗、$b/a$ 大时，斜率可能为负，单调归纳的依据随之消失。原论文第四节在分段光滑系数等假设下，证明没有零惯量点且均匀步长足够小时达到离散最优。所谓零惯量点，是一行二阶约束中 $u$ 的系数在那个位置为零，机械臂的惯量矩阵仍可正定。对论文讨论的孤立零惯量点，其离散代价与同一步长离散最优代价的差为 $O(\Delta)$，结论可推广到有限个此类点。论文在这个误差定理中使用节点求和的离散代价。实现重建时间时使用段时长。连续整段约束满足程度还取决于约束采样方式。\href{https://arxiv.org/pdf/1707.07239}{原论文第四节及附录 B、C}
 
 在标准二维线性情形，后向每段两个优化、前向每段一个优化，正常走完共 $3N$ 次阶段求解。论文按每个低维 LP 对 $m$ 个约束的线性计算量估算，得到 $O(Nm)$。单独求 $X$、构造机器人动力学系数、数值重试及轨迹构建需要另计。Cython 的固定 $x$ 路径只扫描一次约束行。二维路径在违反一行时会重扫先前的行。按这两层循环做直接的最坏情形计数，单次可达 $O(m^2)$。实际耗时依赖行顺序和活动约束。\href{https://arxiv.org/pdf/1707.07239}{原论文第四节 D}
+
+\subsection{粗网格上的贪心剖面与全局最短时间}
+\label{sec:ra-coarse}
+现用与标准示例相同的关节速度、加速度接口构造三段问题，使第二段最大后继的斜率为负。这样可以把可行性和时间最优性用具体数值分别检验。设两轴路径
+\[
+ p(s)=\big(s,\ 7s^4-22s^3+24s^2-10s\big),\qquad
+ s_i=i/2,\quad i=0,1,2,3 .
+\]
+起终皆静止。速度界为 $|\dot q_1|\leq\sqrt{3},\ |\dot q_2|\leq100$。加速度界为 $|\ddot q_1|\leq3,\ -20\leq\ddot q_2\leq5$。对三段施加左端配点约束，故 $x_{i+1}=x_i+u_i$，第一轴给出 $0\leq x_i\leq3$ 和 $|u_i|\leq3$。第二轴的导数可以直接求出，$p'_2(s)=(28s-10)(s-1)^2$。逐段代入 $\ddot q_2=p'_2u_i+p''_2x_i$ 有
+\begin{center}
+\begin{tabular}{@{}rrrrl@{}}
+\toprule
+段 $i$ & $s_i$ & $p'_2(s_i)$ & $p''_2(s_i)$ & 第二轴加速度约束\\
+\midrule
+0 & 0 & $-10$ & 48 & $-20\leq-10u_0+48x_0\leq5$\\
+1 & $1/2$ & 1 & 3 & $-20\leq u_1+3x_1\leq5$\\
+2 & 1 & 0 & 0 & $-20\leq0\leq5$\\
+\bottomrule
+\end{tabular}
+\end{center}
+在段 2，要到达 $x_3=0$，必须取 $u_2=-x_2$，所以 $K_2=[0,3]$。在段 1，第二轴上界给出 $x_2=x_1+u_1\leq5-2x_1$。取 $u_1=-x_1$ 即可从任意 $0\leq x_1\leq5/2$ 到达 $x_2=0$。若 $x_1>5/2$，上述上界甚至小于零。故 $K_1=[0,5/2]$。这里的可控集判断的是离散状态转移。例如 $x_1=5/2$ 会强制 $x_2=x_3=0$，最后一个正长度段的通过时间发散。比较有限通行时间时，还须要求每段端速之和大于零。在段 0 代入 $x_0=0$，可选的后继恰为 $0\leq x_1\leq2$。
+
+\paragraph{两条逐行可核查的可行剖面。}
+段 0 的贪心选择是 $x_1=2$。段 1 的最大可控后继在本例可达的范围内为
+\[
+             T_1(x_1)=\min(3,\,5-2x_1),\qquad 0\leq x_1\leq2 .
+\]
+上界 $3$ 同时来自平方速度盒与末段制动能力，上界 $5-2x_1$ 来自第二轴加速度，且在该域中的较紧值都可以由某个 $|u_1|\leq3$ 取到。因此，段 0 将 $x_1$ 从 $1$ 提到 $2$，会把下一点可取的最大 $x_2$ 从 $3$ 降至 $1$。两条剖面用完全相同的网格和约束，逐段结果如下。
+\begin{center}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+选择 & $(x_0,x_1,x_2,x_3)$ & $(u_0,u_1,u_2)$ & 三段的 $\ddot q_2$ & 总时长（秒）\\
+\midrule
+逐段最大 & $(0,2,1,0)$ & $(2,-1,-1)$ & $(-20,5,0)$ & $2.12132034$\\
+先留余量 & $(0,1,3,0)$ & $(1,2,-3)$ & $(-10,5,0)$ & $1.94337567$\\
+\bottomrule
+\end{tabular}
+\end{center}
+两条剖面的第一轴加速度正好等于表中 $u$。以第二条为例，总时长为
+$1+1/(1+\sqrt3)+1/\sqrt3$。第一条虽然在第一个区间更快，却在后面两段损失了更多时间。在固定提交的 Seidel 后端实测，前向给出的中间平方速度为 $(1.99999999,1.00000001)$，总时长 $2.1213203401$ 秒。\src{python/toppra/algorithm/reachabilitybased/time_optimal_algorithm.py}{82}{只最大化当前的后继}\quad\src{python/toppra/parametrizer.py}{52}{按状态端点计时}
+
+\paragraph{独立求解这个离散问题的全局最短时间。}
+固定 $x_1=z$ 后，第二、三段的时长都随 $x_2$ 增加而缩短，所以离散最优解一定取 $x_2=T_1(z)$。把原来三个段的选择精确地消到一个变量，
+\[
+ J(z)=
+ \frac1{\sqrt z}+\frac1{\sqrt z+\sqrt{T_1(z)}}+
+ \frac1{\sqrt{T_1(z)}},\qquad 0<z\leq2 .
+\]
+在 $0<z\leq1$ 上，$T_1(z)=3$，故 $J$ 严格递减。在 $1\leq z\leq2$ 上，$T_1(z)=5-2z$。两个平方根之和为正凹函数，其倒数为凸函数，首项 $z^{-1/2}$ 严格凸，末项 $(5-2z)^{-1/2}$ 也凸。只需在这一闭区间求唯一极小值，就覆盖了整个问题。数值结果为 $z\simeq1.350189,\ x_2\simeq2.299623,\ J\simeq1.89339088$ 秒。下列程序同时运行逐段求解器和这个独立的一维基准，导入沿用上个例子。
+\begin{lstlisting}[language=Python]
+from scipy.optimize import minimize_scalar
+
+path = ta.PolynomialPath([[0., 1., 0., 0., 0.], [0., -10., 24., -22., 7.]],
+                         s_end=1.5)
+limits = [c.JointVelocityConstraint([np.sqrt(3.), 100.]),
+          c.JointAccelerationConstraint([[-3., 3.], [-20., 5.]], colloc)]
+ra = algo.TOPPRA(limits, path, gridpoints=np.arange(4) / 2.,
+                 solver_wrapper="seidel", parametrizer="ParametrizeConstAccel")
+traj = ra.compute_trajectory(0., 0.)
+assert traj is not None, ra.problem_data.return_code
+def cost(z):
+    v, w = np.sqrt(z), np.sqrt(min(3., 5. - 2.*z))
+    return 1./v + 1./(v+w) + 1./w
+opt = minimize_scalar(cost, bounds=(1., 2.), method="bounded")
+print(traj.duration, opt.x, opt.fun)
+\end{lstlisting}
+这一差距针对上述\emph{同一个粗网格配点问题}，并使用两端速度给出的精确段时长。它在测试前向选择这一层时，排除了不同离散方式和不同轨迹重建方式引入的差别。若要求原连续路径上的关节加速度也处处满足，仍需验证三个区间内部的物理量。
 
 \subsection{读返回值时怎样识别数值修正}
 主流程以 $\texttt{SMALL}=10^{-5}$ 宽容度判定初始平方速度，若后向集合含 \texttt{NaN} 或初始状态越过该容差，则设置 \texttt{FailUncontrollable}。浮点后端也可能因病态而返回 \texttt{NaN}，因此该返回码同时涵盖数值失败。前向某段求解失败时，源码将该点改为 $\max(x_i-10^{-8},0.999x_i)$，最多在该段缩小重试十次。成功时，先记下求解器给出的 $u_i$，再将后继按下式写入速度数组
@@ -388,6 +719,80 @@ print(arc.duration, np.abs(arc(ts, 2)).max(), np.abs(spline(ts, 2)).max())
 q1, q2 = spline(ts).T
 print(np.abs(q2 - (3*q1**2 - 2*q1**3)).max())
 \end{lstlisting}
+\subsection{把表中的峰值定位到一个网格段和一个时刻}
+\label{sec:peak-proof}
+沿用上表的 $N=4$、双端加速度约束。先消去源码中用于抵消舍入的微小量，以有理数追踪计算，再与实测比较。第一段从静止开始，有 $x_1=2(1/4)u_0=u_0/2$。在右端 $s=1/4$，第二轴的 $p'_2=9/8,\ p''_2=3$，于是上界给出
+\[
+ \frac98u_0+3\frac{u_0}2\le1
+ \quad\Longrightarrow\quad
+ u_0\le\frac8{21},\qquad x_1\le\frac4{21}.
+\]
+其余约束允许等号。第二段在相同节点的左端有 $(9/8)u_1+3(4/21)\le1$，同样得到 $u_1\le8/21$，而该节点右侧的后继可控界允许取到它。由此可将前两段的解合并为 $x(s)=16s/21$。后半程的速度剖面关于中点对称。四段的解析剖面与代码给出的数组为
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}\toprule
+节点 $s_i$ & 0 & $1/4$ & $1/2$ & $3/4$ & 1\\\midrule
+反推 $\sup K_i$ & $1/6$ & $7/12$ & $5/12$ & $4/21$ & 0\\
+前推 $x_i$（理想） &0&$4/21$&$8/21$&$4/21$&0\\
+前推 $x_i$（实测） &0&0.19047618&0.38095237&0.19047618&0\\
+累积时刻 $t_i$（秒） &0&1.14564395&1.62018521&2.09472647&3.24037042\\\bottomrule
+\end{tabular}
+\end{center}
+第一行的 $K_i$ 还容许从其他速度出发。计算第二行时，算法才把起步速度固定为零。现在在第二段 $1/4\le s\le1/2$ 内代入 $u=8/21$、$x=16s/21$，得到
+\[
+ \ddot q_2(s)=6s(1-s)\frac8{21}+(6-12s)\frac{16s}{21}
+             =\frac8{21}(18s-30s^2).
+\]
+该抛物线在两端分别为 $1$ 和 $4/7$，顶点却在 $s=3/10$，值为 $36/35$，超过限值 $1/35$。从静止到该点的时间为 $\sqrt{2(3/10)/(8/21)}=\sqrt{63/40}$ 秒。后半程在 $s=7/10$ 出现相反的峰值。用源码浮点剖面求根时，正峰位置为 $0.3000000070$，峰值 $1.0285714146$。到这里可以把表中的一次超限归因到具体的段、关节和约束行。
+
+\begin{center}
+\begin{tikzpicture}[x=21cm,y=4.2cm,>=Stealth,font=\small]
+\draw[->,mute] (.238,.51)--(.522,.51) node[right]{$s$};
+\draw[->,mute] (.25,.51)--(.25,1.12) node[left]{$\ddot q_2$};
+\draw[dashed,gold] (.243,1)--(.505,1) node[right]{$1$};
+\draw[very thick,teal,domain=.25:.50,samples=55] plot (\x,{8/21*(18*\x-30*\x*\x)});
+\draw[dotted,mute] (.30,.51)--(.30,{36/35});
+\fill[teal] (.30,{36/35}) circle(1.6pt) node[above right]{$36/35$};
+\fill[navy] (.25,1) circle(1.35pt);
+\fill[navy] (.5,{4/7}) circle(1.35pt) node[above right]{$4/7$};
+\foreach \x/\t in {.25/{1/4},.30/{3/10},.50/{1/2}}{\node[below] at (\x,.51){$\t$};}
+\end{tikzpicture}
+\end{center}
+
+\paragraph{怎样把这个检查推广到其他三次路径。}
+在几何多项式系数和 $u$ 同时保持不变的子段上，对第 $j$ 轴的加速度关于 $s$ 求导得
+\[
+ \frac{d\ddot q_j}{ds}=3u\,p_j''(s)+x(s)\,p_j'''(s).
+\]
+其中一个 $u p_j''$ 来自 $p'_j u$，另两个来自 $(p_j''x)'$ 中的 $x'=2u$。对于三次路径，上式是一次函数。求出落在子段内部的根，加上两个单侧端点，就能枚举该关节加速度的全部候选极值。若导数恒为零，任一端点即可代表该段。若要将内部位置 $s$ 转成函数 \nolinkurl{traj(t, 2)} 接受的时刻，可用
+\[
+ t(s)=t_i+\frac{2(s-s_i)}{\sqrt{x_i}+\sqrt{x(s)}} .
+\]
+在 $s=s_i$ 时直接取 $t_i$。该式免去使用 $(\sqrt{x(s)}-\sqrt{x_i})/u$ 时小数相减的精度损失，匀速非零时也可直接使用。\src{python/toppra/parametrizer.py}{55}{按端速构造时间戳}\quad\src{python/toppra/parametrizer.py}{121}{按时间恢复路径参数}
+
+\subsection{同一组节点为何得到另一条时间样条}
+\label{sec:spline-system}
+沿路径重建时，$p(s(t))$ 可以是高次时间多项式。即便 $p$ 是三次而 $s(t)$ 是二次，复合后的次数也可达到六次。另一种输出方式为每个关节直接在时间轴拟合分段三次。为看清它改变了什么，任选一轴，写 $y_i=p_j(s_i)$、$h_i=t_{i+1}-t_i$、$d_i=(y_{i+1}-y_i)/h_i$。设待求样条在节点的二阶导数为 $m_i$。三次样条在段内的二阶导数是直线，令 $\tau=t-t_i$，则
+\[
+ y''(t_i+\tau)=m_i+(m_{i+1}-m_i)\tau/h_i.
+\]
+积分两次，并令 $y(t_{i+1})-y(t_i)=h_i d_i$，即可得到该段左端速度 $d_i-h_i(2m_i+m_{i+1})/6$，右端速度 $d_i+h_i(m_i+2m_{i+1})/6$。使相邻两段的速度在内部节点相等，得到三对角方程
+\[
+ h_{i-1}m_{i-1}+2(h_{i-1}+h_i)m_i+h_im_{i+1}=6(d_i-d_{i-1}).
+\]
+两端由给定的物理关节速度 $v_0=p'_j(s_0)\dot s_0$ 和 $v_N=p'_j(s_N)\dot s_N$ 封闭方程组，
+\[
+ 2h_0m_0+h_0m_1=6(d_0-v_0),\quad
+ h_{N-1}m_{N-1}+2h_{N-1}m_N=6(v_N-d_{N-1}).
+\]
+这是从二阶导数出发写出的等价方程。Python 代码把 $(t_i,y_i)$ 和两端速度送入 SciPy 的 \nolinkurl{CubicSpline}。原 LP 的关节加速度界没有出现在这个样条方程组里。\src{python/toppra/parametrizer.py}{185}{筛选节点与传递边界速度}\quad\src{python/toppra/interpolator.py}{419}{构造三次样条}
+
+取刚才四段算例的第二关节，五个 $y_i$ 是 $(0,\ 5/32,\ 1/2,\ 27/32,\ 1)$，两端速度均为零。用表中时刻的完整精度解方程，得到
+\[
+ (m_0,m_1,m_2,m_3,m_4)\simeq
+ (-0.227444,\ 1.169174,\ 0,\ -1.169174,\ 0.227444).
+\]
+由于每段二阶导数是线性的，绝对值峰值必在某个节点，约为 $1.16917359$。直接在五个时间节点查询 \nolinkurl{spline(t_grid, 2)} 可得到同一组值。上一节均匀采样的 $1.169160$ 略低，因为采样点没有恰好落在峰值节点。沿原路径复合与时间样条两种轨迹，就这样分别获得了可以解析定位的峰值。
+
 \section{从 C++ 回归测试读到二维线性规划}\label{sec:cpp}
 
 \subsection{先跑通对象和数据的传递}
@@ -471,6 +876,113 @@ $1$ 和 $3/2$，即可得到新的最优点 $(1/2,1)$。一般情形的代码走
 \src{cpp/src/toppra/solver/seidel.cpp}{205}{固定约束行的预处理}，
 \src{cpp/src/toppra/solver/seidel.cpp}{351}{重排与实际求解调用}
 
+\subsection{单步复算一次阶段调用}\label{sec:solver-trace}
+先打开 C++ 测试的 \nolinkurl{constructPath} 和 \nolinkurl{testSolver}。两轴第一段多项式都是 $p_j(s)=s^2+2s+3$，区间 $[0,2]$ 上放置十个节点，关节速度和加速度界都是 $[-1,1]$。原测试用固定目标逐点比较后端结果。下面沿用它的路径、网格与约束，在第一段指定后继区间 $K_1=[0,1/30]$，然后分别调用反向和正向的目标。这样能在同一矩阵上看到两种调用返回不同的几何量。%
+\src{cpp/tests/test_solver.cpp}{27}{路径系数}\quad\src{cpp/tests/test_solver.cpp}{49}{测试的约束与网格}
+
+\paragraph{断在矩阵装配。}
+$\Delta_0=2/9$，左端一阶导数为 $2$，右端为 $22/9$，两端二阶导数均为 $2$。起点关节速度界给出 $2\sqrt{x}\le1$，所以 $0\le x\le1/4$。左端的加速度是 $2u+2x$。右端的同一个关节有
+\[
+ \ddot q_j(s_1^-)=\frac{22}{9}u+2\left(x+\frac49u\right)=\frac{10}{3}u+2x .
+\]
+冷启动时，静态装配后的 \nolinkurl{m_A[0]} 有十行。以下是送入预处理之前各行的三列原始系数。索引从零开始。两轴路径一致，因而每个关节加速度面出现两次。
+\begin{center}\small
+\begin{tabular}{@{}clccc@{}}\toprule
+行号 & 作用 & $u$ 的系数 & $x$ 的系数 & 常数\\\midrule
+0 & 后继下界（求解时填入） & $-4/9$ & $-1$ & $0$\\
+1 & 后继上界（求解时填入） & $4/9$ & $1$ & $-1/30$\\
+2, 3 & 左端两轴加速度上界 & $2$ & $2$ & $-1$\\
+4, 5 & 左端两轴加速度下界 & $-2$ & $-2$ & $-1$\\
+6, 7 & 右端两轴加速度上界 & $10/3$ & $2$ & $-1$\\
+8, 9 & 右端两轴加速度下界 & $-10/3$ & $-2$ & $-1$\\\bottomrule
+\end{tabular}
+\end{center}
+上游的 \nolinkurl{presolve} 从第 2 行开始除以法向量长度，扫描同向行时将重复行改为 $(0,0,-1)$。例如第 8 行留下，第 9 行恒成立。调试器显示的浮点系数可能已有归一化，两条动态行仍由本次的 $\Delta_0,K_1$ 决定。%
+\src{cpp/src/toppra/solver/seidel.cpp}{216}{行系数归一化}\quad\src{cpp/src/toppra/solver/seidel.cpp}{227}{同向行比较}\quad\src{cpp/src/toppra/solver/seidel.cpp}{332}{动态行覆盖}
+
+\paragraph{反推一次上界。}
+调用阶段最小化接口时取 $g=(10^{-9},-1)$，当前状态工作界取 $[0,100]$。它与物理限速盒相交后仍是 $[0,1/4]$。进入二维内核时显式加速度盒为 $[-\infty,+\infty]$，最大化方向已翻成 $v=(-10^{-9},1)$。从 \nolinkurl{cur_optvar} 看，盒的初始候选为 $(-\infty,1/4)$。每加入一行，都先算该候选的行残差，只在违反时重算。
+\begin{enumerate}
+\item 第 0 行要求 $u\ge-9x/4$。在这条边上目标随 $x$ 增大，故新候选为 $(u,x)=(-9/16,1/4)$。此时后继为零，第 1 行和左右端正向加速度界均满足。左端加速度为 $-5/8$，左端负向界也满足。
+\item 第 8 行检查右端负向加速度。候选的右端加速度为 $(10/3)(-9/16)+2(1/4)=-11/8$，小于 $-1$。因此在边界 $u=-3/10-3x/5$ 上重新求解。用 $x$ 当这条直线的参数，与代码使用切向参数 $\lambda$ 等价。已有的第 0、1 行在边上化为
+\[
+ 0\ \le\ -\frac{2}{15}+\frac{11}{15}x\ \le\ \frac1{30}
+ \quad\Longrightarrow\quad \frac{2}{11}\le x\le\frac{5}{22}.
+\]
+这一区间也满足其他已加入的行与状态盒。目标沿边的斜率为 $1+3\times10^{-9}/5>0$，故选择右端点。
+\item 解为 $(u,x)=(-24/55,5/22)$，此时右端关节加速度恰好为 $-1$，后继恰好为 $1/30$。前者是第 8 行，后者是第 1 行。把它们代入三列矩阵得到零残差，即可查出这次 LP 的两个活动面。反向循环将 $5/22$ 存为 $K_0$ 上界。
+\end{enumerate}
+同一多边形上求 $K_0$ 下界时，目标符号全部翻转。最小状态为 $x=0$，该切片有 $0\le u\le3/40$。由于此时最小化 $x-10^{-9}u$，求解器选 $u=3/40$。下界对应的控制可以与指定起速的正向控制完全不同。%
+\src{cpp/src/toppra/solver/seidel.cpp}{111}{初始盒角点}\quad\src{cpp/src/toppra/solver/seidel.cpp}{142}{将已加入的行投影到边界}\quad\src{cpp/src/toppra/algorithm.cpp}{55}{写回上界状态与控制}
+
+\begin{center}
+\begin{tikzpicture}[x=28cm,y=5cm,font=\footnotesize,>=Stealth]
+\fill[light] (0,0)--(0,.075)--({5/22},{-24/55})--({2/11},{-9/22})--cycle;
+\draw[teal,thick] (0,0)--(0,.075)--({5/22},{-24/55})--({2/11},{-9/22})--cycle;
+\draw[->,mute] (-.009,0)--(.272,0) node[right]{$x$};
+\draw[->,mute] (0,-.50)--(0,.12) node[above]{$u$};
+\draw[dashed,gold] (.1,0)--(.1,-.225);
+\draw[gold,very thick] (.1,-.225)--(.1,-.15);
+\fill[gold] (.1,-.15) circle(1.7pt) node[right=3pt] {固定 $x=1/10$ 的前向解};
+\fill[teal] ({5/22},{-24/55}) circle(1.7pt) node[right=3pt] {反向上界};
+\node[below left] at (0,0){$0$};
+\node[above] at (.1,0){$1/10$};
+\end{tikzpicture}
+\end{center}
+
+\paragraph{固定状态再前推。}
+给定 $x=1/10$，此时将当前状态上下界都设为 $1/10$。左端、右端和后继三类约束分别给出
+\[
+ [-3/5,\,2/5],\qquad [-9/25,\,6/25],\qquad [-9/40,\,-3/20]
+\]
+这三个 $u$ 区间。交集为 $[-9/40,-3/20]$。最大化 $x+4u/9$ 选 $u=-3/20$，后继为 $1/30$。这一阶段即使挑最大的可行控制也必须减速。Cython 固定 $x$ 后把每行的 $Bx+C$ 填进 \nolinkurl{bx_c}，直接扫描 $u$ 的上下界。上游 C++ 在盒界相等时仍进二维扫描，它在 \nolinkurl{low[i] > high[i]} 且倒置量小到可容忍时才走该处的专门降维分支。两者求的是同一个切片。上游 C++ 和 Cython 的阶段接口均复算出上述三个解，数值显示的差异在 $10^{-15}$ 以内。%
+\src{python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx}{631}{固定状态的一维求解}\quad\src{cpp/src/toppra/solver/seidel.cpp}{75}{C++ 对倒置盒界的判断}
+
+
+在 Python 调试器里，可用以下最小脚本停在同一个 \nolinkurl{solve_stagewise_optim}。这里以一个全局多项式复现第一段的两端数据。打印顺序为反向上界、反向下界、给定起速的正向解，返回向量的顺序均为 $(u,x)$。
+\begin{lstlisting}[language=Python]
+import numpy as np
+import toppra as ta
+from toppra import algorithm as algo, constraint as c
+
+path = ta.PolynomialPath([[3, 2, 1], [3, 2, 1]], s_end=2)
+limits = [c.JointVelocityConstraint([1, 1]),
+          c.JointAccelerationConstraint([1, 1])]
+ra = algo.TOPPRA(limits, path, gridpoints=np.linspace(0, 2, 10),
+                 solver_wrapper="seidel")
+w = ra.solver_wrapper
+for g, lo, hi in [([1e-9, -1], 0, 100), ([-1e-9, 1], 0, 100),
+                  ([-4/9, -1], 0.1, 0.1)]:
+    print(w.solve_stagewise_optim(0, None, np.array(g), lo, hi, 0, 1/30))
+\end{lstlisting}
+
+\subsection{追踪上界退化导致的一次真实失败}\label{sec:solver-fallback}
+上游的七轴拐角回归使用双端插值型加速度界，每轴 $|\ddot q_j|\le2$。在第 120 段，某一行归一化后的 $u$ 系数量级仅为 $5.6\times10^{-5}$。对速度已固定的一行 $a u+b x+c\le0$，由边界得到 $u=-(b x+c)/a$。即使 $x$ 只扰动 $\delta x$，回算出的控制界也会移动 $-(b/a)\delta x$。若前一趟计算恰好把状态推进到两个活动面的交点，该处容许的控制宽度可收缩至零。在这里把二维投影的结果作为下一次一维切片输入，两次浮点求解可对可行性作出不同判断。%
+\src{cpp/tests/test_degenerate_stages.cpp}{231}{拐角退化用例}\quad\src{cpp/tests/test_degenerate_stages.cpp}{244}{限幅与网格}
+
+下表来自在该回归的 \nolinkurl{Seidel::solveStagewiseOptim} 调用边界记录输入、返回标志和结果。记录器把参数原样转发给上游求解器。表中 $x$ 表示第 120 个节点的平方速度。
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+观察点 & 求解器或算法返回的数据\\\midrule
+反推上界成功 & $\sup K_{120}=1.1771854274076097$，其控制为 $-0.0059354447666700276$。\\
+反推下界成功 & $\inf K_{120}=0$，其控制约为 $3.4238232739146444$。\\
+前推固定当前状态 & $x=\sup K_{120}$，目标 $g=(-0.0019861127673059809,-1)$，传入的 $K_{121}=[0,1.177178327246253]$。阶段求解器返回 \texttt{false}。\\
+原算法消费返回值 & 比较两个已存状态恰好相等后，读取反推保存的上界控制，写入 $x_{121}=1.177173638944979$。\\\bottomrule
+\end{tabularx}
+\end{center}
+用目标的第一系数可直接读出 $2\Delta_{120}=0.0019861127673059809$。把表中上界和缓存控制代入 $x_{120}+2\Delta_{120}u_{120}$，即可复算 $x_{121}$，且其落在 $K_{121}$ 内。回归最终得到 \texttt{OK}。这里能够复用的理由是反推已返回同一当前状态的可行控制，且使用同一段约束和同一个后继区间。在其他状态上照搬该控制并无这个依据。上游代码因此同时检验“重解失败”和“状态恰等于可控上界”。%
+\src{cpp/src/toppra/algorithm/toppra.cpp}{29}{上界处的失败分支}\quad\src{cpp/src/toppra/algorithm/toppra.cpp}{54}{按尺度处理舍入并写回}
+
+\paragraph{在当前仓库对照这条调用链。}
+分支版本 \texttt{4262538} 与上游的三列系数和两条动态行可逐行对照。当前分支装配完成后直接分配工作区，上游在此处增加了归一化、单变量行合入盒界和同向冗余行处理。两版都把原顺序的阶段矩阵传给二维内核。当前分支前推 LP 返回失败时直接返回 \nolinkurl{ERR_FAIL_FORWARD_PASS}，因此上表的缓存恢复路径只对应上游。对照两个版本，先在下面三个位置观察矩阵、阶段返回值、后继状态，再读行号附近的注释。%
+\forksrc{cpp/src/toppra/solver/seidel.cpp}{316}{本仓三列装配}\quad
+\forksrc{cpp/src/toppra/solver/seidel.cpp}{413}{本仓后继约束}\quad
+\forksrc{cpp/src/toppra/solver/seidel.cpp}{460}{本仓内核调用}\quad
+\forksrc{cpp/src/toppra/algorithm/toppra.cpp}{62}{本仓前推失败处理}
+
+
+在同一 WSL2、GCC 11.4 环境中，将上游七轴拐角回归分别链接到这两个提交的 C++ 库。上游测试通过，本仓版本在第 120 段返回代码 3（\nolinkurl{ERR_FAIL_FORWARD_PASS}）。前一小节的低维阶段算例在两版中给出相同的三个解。
+
 \subsection{在回归数组中手算第一个状态}
 
 换到 \src{cpp/tests/test_algorithm.cpp}{63}{配点回归的路径系数}。
@@ -534,7 +1046,7 @@ $q(s)$、$q'(s)\dot s$ 或 $q''(s)\dot s^2+q'(s)u_i$。
 \src{cpp/src/toppra/parametrizer/spline.cpp}{35}{时间样条构造}
 \section{复现环境与源码索引}
 \subsection{运行文中的例子和仓库测试}
-本文两个算例使用同一 Git 提交构建的 toppra Python 包 0.6.11，以 Seidel 为后端。实测环境为 Windows、Python 3.12、NumPy 2.5.5、SciPy 1.18.1。进入仓库根目录后，在独立 Python 环境运行 \texttt{python -m pip install ./python} 即可从该检出版本构建包，安装过程需要能编译 Cython 扩展的本机工具链。调试 Python 源码时可改用 \texttt{python -m pip install -e ./python}。若程序里已经装有其他版本，可打印 \nolinkurl{ta.__file__} 核对实际导入位置。\src{python/setup.py}{35}{两个 Cython 扩展}
+文中的 Python 标准线性阶段算例使用对读版本构建的 toppra 0.6.11，以 Seidel 为后端。实测环境为 Windows、Python 3.12、NumPy 2.5.5、SciPy 1.18.1。进入仓库根目录后，在独立 Python 环境运行 \texttt{python -m pip install ./python} 即可从该检出版本构建包，安装过程需要能编译 Cython 扩展的本机工具链。调试 Python 源码时可改用 \texttt{python -m pip install -e ./python}。若程序里已经装有其他版本，可打印 \nolinkurl{ta.__file__} 核对实际导入位置。\src{python/setup.py}{35}{两个 Cython 扩展}
 
 在本机 Windows 的 NumPy 1.26 环境中，Seidel 初始化遇到索引数组 \texttt{Buffer dtype mismatch}。该版本 Cython 声明了 64 位索引视图，分配数组时使用 \nolinkurl{dtype=int}。上面的 Windows 验证使用独立的 NumPy 2 环境，PowerShell 中的等价构建命令如下。\src{python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx}{525}{索引数组分配}
 \begin{lstlisting}
@@ -553,7 +1065,7 @@ ctest --test-dir build-guide --output-on-failure
 \subsection{离线定位表}
 下列路径以首页所列上游提交的检出目录为根，右列给出本文引用的行号。在编辑器中打开相对路径并跳到对应行，即可在离线环境中对照。在线阅读时，正文与表中的行号均链接至同一提交。
 {\small\renewcommand{\arraystretch}{1.00}
-\begin{longtable}{@{}p{0.69\linewidth}p{0.26\linewidth}@{}}
+\begin{longtable}{@{}p{0.65\linewidth}p{0.30\linewidth}@{}}
 \toprule 文件 & 源码行号\\\midrule\endfirsthead
 \toprule 文件（续） & 源码行号\\\midrule\endhead
 \bottomrule\endlastfoot
@@ -565,20 +1077,20 @@ ctest --test-dir build-guide --output-on-failure
 \nolinkurl{algorithm/reachabilitybased/time_optimal_algorithm.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/algorithm/reachabilitybased/time_optimal_algorithm.py\#L82}{82}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/algorithm/reachabilitybased/time_optimal_algorithm.py\#L83}{83}\\
 \nolinkurl{constants.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constants.py\#L16}{16}\\
 \nolinkurl{constraint/conic_constraint.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/conic_constraint.py\#L95}{95}\\
-\nolinkurl{constraint/joint_torque.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L56}{56}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L90}{90}\\
-\nolinkurl{constraint/linear_constraint.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L51}{51}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L134}{134}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L192}{192}\\
+\nolinkurl{constraint/joint_torque.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L56}{56}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L84}{84}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L90}{90}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L98}{98}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/joint_torque.py\#L105}{105}\\
+\nolinkurl{constraint/linear_constraint.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L51}{51}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L134}{134}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L169}{169}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_constraint.py\#L192}{192}\\
 \nolinkurl{constraint/linear_joint_acceleration.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_joint_acceleration.py\#L32}{32}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_joint_acceleration.py\#L72}{72}\\
 \nolinkurl{constraint/linear_joint_velocity.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_joint_velocity.py\#L43}{43}\\
 \nolinkurl{constraint/linear_second_order.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/constraint/linear_second_order.py\#L142}{142}\\
 \nolinkurl{interpolator.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/interpolator.py\#L49}{49}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/interpolator.py\#L134}{134}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/interpolator.py\#L419}{419}\\
-\nolinkurl{parametrizer.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L52}{52}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L85}{85}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L114}{114}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L171}{171}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L189}{189}\\
+\nolinkurl{parametrizer.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L52}{52}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L55}{55}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L85}{85}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L114}{114}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L121}{121}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L171}{171}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L185}{185}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/parametrizer.py\#L189}{189}\\
 \nolinkurl{solverwrapper/cvxpy_solverwrapper.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cvxpy_solverwrapper.py\#L97}{97}\\
 \nolinkurl{solverwrapper/cy_seidel_solverwrapper.pyx} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L112}{112}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L251}{251}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L270}{270}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L452}{452}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L525}{525}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L604}{604}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/cy_seidel_solverwrapper.pyx\#L631}{631}\\
 \nolinkurl{solverwrapper/solverwrapper.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/python/toppra/solverwrapper/solverwrapper.py\#L15}{15}\\
 \addlinespace[2pt]\multicolumn{2}{@{}l}{\color{teal}\bfseries 目录 \nolinkurl{cpp/src/toppra/}}\\*
-\nolinkurl{algorithm.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L28}{28}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L80}{80}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L125}{125}\\
+\nolinkurl{algorithm.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L28}{28}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L55}{55}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L80}{80}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.cpp\#L125}{125}\\
 \nolinkurl{algorithm.hpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.hpp\#L155}{155}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm.hpp\#L167}{167}\\
-\nolinkurl{algorithm/toppra.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm/toppra.cpp\#L23}{23}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm/toppra.cpp\#L30}{30}\\
+\nolinkurl{algorithm/toppra.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm/toppra.cpp\#L23}{23}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm/toppra.cpp\#L29}{29}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm/toppra.cpp\#L30}{30}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/algorithm/toppra.cpp\#L54}{54}\\
 \nolinkurl{constraint.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/constraint.cpp\#L117}{117}\\
 \nolinkurl{constraint.hpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/constraint.hpp\#L146}{146}\\
 \nolinkurl{constraint/cartesian_velocity_norm.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/constraint/cartesian_velocity_norm.cpp\#L36}{36}\\
@@ -586,17 +1098,19 @@ ctest --test-dir build-guide --output-on-failure
 \nolinkurl{constraint/joint_torque/pinocchio.hpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/constraint/joint_torque/pinocchio.hpp\#L32}{32}\\
 \nolinkurl{constraint/linear_joint_acceleration.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/constraint/linear_joint_acceleration.cpp\#L34}{34}\\
 \nolinkurl{constraint/linear_joint_velocity.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/constraint/linear_joint_velocity.cpp\#L42}{42}\\
+\nolinkurl{geometric_path/piecewise_poly_path.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/geometric_path/piecewise_poly_path.cpp\#L217}{217}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/geometric_path/piecewise_poly_path.cpp\#L242}{242}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/geometric_path/piecewise_poly_path.cpp\#L273}{273}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/geometric_path/piecewise_poly_path.cpp\#L367}{367}\\
 \nolinkurl{parametrizer.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/parametrizer.cpp\#L14}{14}\\
 \nolinkurl{parametrizer/const_accel.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/parametrizer/const_accel.cpp\#L20}{20}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/parametrizer/const_accel.cpp\#L86}{86}\\
 \nolinkurl{parametrizer/spline.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/parametrizer/spline.cpp\#L35}{35}\\
 \nolinkurl{solver.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver.cpp\#L16}{16}\\
 \nolinkurl{solver/seidel-internal.hpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel-internal.hpp\#L76}{76}\\
-\nolinkurl{solver/seidel.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L119}{119}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L205}{205}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L266}{266}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L327}{327}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L351}{351}\\
+\nolinkurl{solver/seidel.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L75}{75}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L111}{111}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L119}{119}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L142}{142}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L205}{205}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L216}{216}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L227}{227}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L266}{266}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L327}{327}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L332}{332}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/src/toppra/solver/seidel.cpp\#L351}{351}\\
 \addlinespace[2pt]\multicolumn{2}{@{}l}{\color{teal}\bfseries 目录 \nolinkurl{cpp/tests/}}\\*
 \nolinkurl{test_algorithm.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_algorithm.cpp\#L63}{63}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_algorithm.cpp\#L99}{99}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_algorithm.cpp\#L126}{126}\\
 \nolinkurl{test_constraints.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_constraints.cpp\#L98}{98}\\
-\nolinkurl{test_degenerate_stages.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_degenerate_stages.cpp\#L24}{24}\\
-\nolinkurl{test_toppra_approach.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_toppra_approach.cpp\#L29}{29}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_toppra_approach.cpp\#L100}{100}\\
+\nolinkurl{test_degenerate_stages.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_degenerate_stages.cpp\#L24}{24}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_degenerate_stages.cpp\#L231}{231}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_degenerate_stages.cpp\#L244}{244}\\
+\nolinkurl{test_solver.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_solver.cpp\#L27}{27}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_solver.cpp\#L49}{49}\\
+\nolinkurl{test_toppra_approach.cpp} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_toppra_approach.cpp\#L29}{29}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_toppra_approach.cpp\#L32}{32}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_toppra_approach.cpp\#L59}{59}, \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/cpp/tests/test_toppra_approach.cpp\#L100}{100}\\
 \addlinespace[2pt]\multicolumn{2}{@{}l}{\color{teal}\bfseries 目录 \nolinkurl{tests/tests/}}\\*
 \nolinkurl{constraint/test_second_order.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/tests/tests/constraint/test_second_order.py\#L50}{50}\\
 \nolinkurl{retime/test_desired_duration_algorithm.py} & \href{https://github.com/hungpham2511/toppra/blob/8a2a9252e42089f1082d8d5d69b9852f32d0b338/tests/tests/retime/test_desired_duration_algorithm.py\#L31}{31}\\
